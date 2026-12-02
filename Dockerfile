@@ -1,10 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG PHP_VERSION=8.4
-ARG NODE_VERSION=26
-
 # 1. 构建前端静态资源 (Node 26 + Vite 8 + Tailwind CSS v4)
-FROM node:${NODE_VERSION}-alpine AS assets
+FROM node:26-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -12,17 +9,15 @@ COPY vite.config.js ./
 COPY resources ./resources
 RUN npm run build
 
-# 2. 运行环境 (PHP 8.4 / 8.5 可切换 + Nginx)
-FROM php:${PHP_VERSION}-fpm-alpine
+# 2. 运行环境 (PHP 8.5 + Nginx)
+FROM php:8.5-fpm-alpine
 ARG ALPINE_MIRROR=""
 ENV TZ=Asia/Shanghai
 
 RUN set -eux; \
     [ -z "$ALPINE_MIRROR" ] || sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories; \
     apk add --no-cache nginx tzdata curl; \
-    EXTS="pdo_mysql bcmath pcntl"; \
-    php -m | grep -qi '^Zend OPcache$' || EXTS="$EXTS opcache"; \
-    docker-php-ext-install -j"$(nproc)" $EXTS; \
+    docker-php-ext-install -j"$(nproc)" pdo_mysql bcmath pcntl; \
     ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime && echo "$TZ" > /etc/timezone; \
     rm -rf /var/cache/apk/* /tmp/*
 

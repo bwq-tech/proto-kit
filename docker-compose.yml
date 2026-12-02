@@ -3,10 +3,8 @@ services:
     build:
       context: .
       args:
-        PHP_VERSION: ${PHP_VERSION:-8.4}
-        NODE_VERSION: ${NODE_VERSION:-26}
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
-    image: protokit:php${PHP_VERSION:-8.4}
+    image: protokit:latest
     container_name: protokit-app
     restart: unless-stopped
     ports:

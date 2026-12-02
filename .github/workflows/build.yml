@@ -6,15 +6,6 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-    inputs:
-      php_version:
-        description: 'Docker 镜像 PHP 版本（8.4 或 8.5）'
-        required: false
-        default: '8.4'
-        type: choice
-        options:
-          - '8.4'
-          - '8.5'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -50,15 +41,9 @@ jobs:
 
       - name: Resolve image tag
         id: meta
-        env:
-          INPUT_PHP_VERSION: ${{ inputs.php_version }}
-          VAR_PHP_VERSION: ${{ vars.PHP_VERSION }}
         run: |
           REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          PHP_VER="${INPUT_PHP_VERSION:-${VAR_PHP_VERSION:-8.4}}"
-
           echo "image_latest=ghcr.io/${REPO_LOWER}:latest" >> "$GITHUB_OUTPUT"
-          echo "php_version=${PHP_VER}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push latest image to GHCR
         uses: docker/build-push-action@v6
@@ -66,10 +51,6 @@ jobs:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.image_latest }}
-          build-args: |
-            PHP_VERSION=${{ steps.meta.outputs.php_version }}
-            NODE_VERSION=26
-            ALPINE_MIRROR=
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}

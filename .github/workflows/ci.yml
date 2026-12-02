@@ -23,10 +23,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup PHP
+      - name: Setup PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ vars.PHP_VERSION || '8.4' }}
+          php-version: '8.5'
           extensions: pdo_sqlite, mbstring, xml, bcmath, curl, dom
           tools: composer:v2
           coverage: none

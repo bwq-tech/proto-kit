@@ -14,7 +14,7 @@
 - **右侧历史记录抽屉**：展示当前用户的历史记录（标题、操作时间、节点数、剩余有效期），支持搜索、点击回看历史输入与订阅码、手动软删除。
 - **7 天保留与自动软删除**：每条记录默认保留 7 天，超期后通过定时任务（容器内内置每小时执行 `conversions:prune-expired`）以及访问时实时检查双重保障软删除，超期记录既不可见也无法再拉取订阅。
 
-## Docker 部署（支持 PHP 8.4 / PHP 8.5 一键切换）
+## Docker 部署（PHP 8.5 + Nginx）
 
 ### 1. 配置 `.env` 连接你的 MySQL
 
@@ -33,7 +33,6 @@ DB_DATABASE=proto_kit
 DB_USERNAME=your_user
 DB_PASSWORD=your_password
 
-PHP_VERSION=8.4            # 切换为 8.5 即可使用 PHP 8.5 + Nginx 镜像
 APP_PORT=8080
 AUTO_MIGRATE=true          # 容器启动时自动执行 php artisan migrate --force
 ```
@@ -41,32 +40,18 @@ AUTO_MIGRATE=true          # 容器启动时自动执行 php artisan migrate --f
 如未生成 `APP_KEY`，可先运行：
 
 ```bash
-docker run --rm protokit:php8.4 php artisan key:generate --show
+docker run --rm protokit:latest php artisan key:generate --show
 ```
 
 并将输出结果写入 `.env` 的 `APP_KEY=`。
 
-### 2. 构建并启动（PHP 8.4 + Nginx）
+### 2. 构建并启动（PHP 8.5 + Nginx）
 
 ```bash
 docker compose up -d --build
 ```
 
-### 3. 一键切换为 PHP 8.5 + Nginx
-
-方式一：修改 `.env` 中 `PHP_VERSION=8.5`，然后执行：
-
-```bash
-docker compose up -d --build
-```
-
-方式二：直接命令行覆盖：
-
-```bash
-PHP_VERSION=8.5 docker compose up -d --build
-```
-
-### 4. 本地测试（如需同时拉起内置 MySQL）
+### 3. 本地测试（如需同时拉起内置 MySQL）
 
 ```bash
 docker compose --profile with-mysql up -d --build
@@ -87,7 +72,7 @@ docker exec protokit-app php artisan conversions:prune-expired
 仓库已拆分为 3 个独立工作流（使用官方 `ubuntu-latest` Runner）：
 
 1. **CI**（`.github/workflows/ci.yml`）：`push` / `pull_request` 到 `main` 时自动执行 `composer validate --strict`、`./vendor/bin/pint --test`、Node 26 `npm ci && npm run build` 与 `php artisan test`。
-2. **Build**（`.github/workflows/build.yml`）：`CI` 在 `main` 通过后自动触发，也支持在 Actions 的 **Build** 页面直接点击 **Run workflow** 手动重新构建（可选 PHP `8.4` / `8.5`），仅推送单一最新镜像 `ghcr.io/bwq-tech/proto-kit:latest`。
+2. **Build**（`.github/workflows/build.yml`）：`CI` 在 `main` 通过后自动触发，也支持在 Actions 的 **Build** 页面直接点击 **Run workflow** 手动重新构建，固定使用最新 PHP 8.5 + Node 26 并仅推送 `ghcr.io/bwq-tech/proto-kit:latest`。
 3. **CD**（`.github/workflows/cd.yml`）：`Build` 完成后自动触发，也支持手动单独触发重部署。绑定 `main` Environment，通过 SSH 上传 `docker-compose.prod.yml` 与 `.env`，拉取 `ghcr.io/bwq-tech/proto-kit:latest` 强制重建容器并校验 `/up` 健康接口。
 
 ### Secrets（配置在 `main` Environment 或 Repository Secrets）
@@ -105,4 +90,3 @@ docker exec protokit-app php artisan conversions:prune-expired
 | :--- | :--- | :--- |
 | `DEPLOY_PATH` | `/data/httpd/proto-kit` | 远程服务器部署目录 |
 | `DEPLOY_PORT` | `22` | SSH 端口 |
-| `PHP_VERSION` | `8.4` | 默认构建镜像的 PHP 版本（`8.4` 或 `8.5`） |
