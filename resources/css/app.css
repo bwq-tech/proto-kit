@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+        'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+/* Tech Dot-Grid Canvas & Ambient Spotlight */
+.pk-canvas {
+    background-color: #fafafa;
+    background-image:
+        radial-gradient(ellipse 75% 45% at 50% -12%, rgba(14, 165, 233, 0.11), rgba(99, 102, 241, 0.05) 45%, transparent 72%),
+        radial-gradient(rgba(15, 23, 42, 0.065) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px;
+    background-position: top center, 0 0;
+}
+
+[data-theme='dark'] .pk-canvas {
+    background-color: #07090e;
+    background-image:
+        radial-gradient(ellipse 70% 42% at 50% -10%, rgba(56, 189, 248, 0.14), rgba(99, 102, 241, 0.08) 42%, transparent 72%),
+        radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px;
+    background-position: top center, 0 0;
+}
+
+/* Refined Glass Surface */
+.pk-surface {
+    background-color: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(24, 24, 27, 0.09);
+    box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.03),
+        0 12px 32px -16px rgba(15, 23, 42, 0.08);
+    backdrop-filter: blur(16px);
+}
+
+[data-theme='dark'] .pk-surface {
+    background-color: rgba(15, 18, 27, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+        0 20px 50px -24px rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(18px);
+}
+
+/* Primary Action Glow */
+.pk-btn-primary {
+    background: linear-gradient(135deg, #0ea5e9 0%, #4f46e5 100%);
+    color: #ffffff;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.25),
+        0 8px 24px -8px rgba(14, 165, 233, 0.55);
+    transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.2s ease;
+}
+
+.pk-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        0 12px 30px -8px rgba(56, 189, 248, 0.65);
+}
+
+.pk-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+/* Subtle Scrollbars */
+.pk-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.pk-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.pk-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(113, 113, 122, 0.28);
+    border-radius: 9999px;
+}
+
+.pk-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(113, 113, 122, 0.48);
+}
+
+/* QR Reticle Corners */
+.pk-reticle {
+    position: relative;
+}
+
+.pk-reticle::before,
+.pk-reticle::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    border-color: #38bdf8;
+    opacity: 0.75;
+}
+
+.pk-reticle::before {
+    top: -5px;
+    left: -5px;
+    border-top: 2px solid #38bdf8;
+    border-left: 2px solid #38bdf8;
+    border-top-left-radius: 6px;
+}
+
+.pk-reticle::after {
+    bottom: -5px;
+    right: -5px;
+    border-bottom: 2px solid #6366f1;
+    border-right: 2px solid #6366f1;
+    border-bottom-right-radius: 6px;
+}

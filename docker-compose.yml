@@ -1,0 +1,38 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.4}
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-}
+    image: protokit:php${PHP_VERSION:-8.4}
+    container_name: protokit-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - app_storage:/var/www/html/storage/logs
+
+  # 可选：如果本地测试需要一键拉起 MySQL，请使用：
+  # docker compose --profile with-mysql up -d --build
+  mysql:
+    image: mysql:8.4
+    profiles: ["with-mysql"]
+    container_name: protokit-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-proto_kit}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  app_storage:
+  mysql_data:
