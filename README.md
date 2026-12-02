@@ -82,13 +82,13 @@ docker exec protokit-app php artisan migrate --force
 docker exec protokit-app php artisan conversions:prune-expired
 ```
 
-## GitHub Actions 自动 CI / Build (GHCR) / CD
+## GitHub Actions 独立工作流（CI → Build → CD）
 
-仓库已内置工作流 `.github/workflows/ci-cd.yml`（使用官方 `ubuntu-latest` Runner）：
+仓库已拆分为 3 个独立工作流（使用官方 `ubuntu-latest` Runner）：
 
-1. **CI**：`push` / `pull_request` 到 `main` 时自动执行 `composer validate --strict`、`./vendor/bin/pint --test`、Node 26 `npm ci && npm run build` 与 `php artisan test`。
-2. **Build**：CI 通过后自动构建生产镜像并推送到 **GitHub Container Registry**（`ghcr.io/bwq-tech/proto-kit:latest` 与 `sha-<shortsha>`），支持手动 `workflow_dispatch` 时自由选择 PHP `8.4` / `8.5`。
-3. **CD**：绑定 `main` Environment，通过 SSH 上传 `docker-compose.prod.yml` 与 `.env`，从 `ghcr.io` 拉取本次构建的精确镜像启动并校验 `/up` 健康检查。
+1. **CI**（`.github/workflows/ci.yml`）：`push` / `pull_request` 到 `main` 时自动执行 `composer validate --strict`、`./vendor/bin/pint --test`、Node 26 `npm ci && npm run build` 与 `php artisan test`。
+2. **Build**（`.github/workflows/build.yml`）：`CI` 在 `main` 通过后自动触发，也支持在 Actions 的 **Build** 页面直接点击 **Run workflow** 手动重新构建（可选 PHP `8.4` / `8.5`），仅推送单一最新镜像 `ghcr.io/bwq-tech/proto-kit:latest`。
+3. **CD**（`.github/workflows/cd.yml`）：`Build` 完成后自动触发，也支持手动单独触发重部署。绑定 `main` Environment，通过 SSH 上传 `docker-compose.prod.yml` 与 `.env`，拉取 `ghcr.io/bwq-tech/proto-kit:latest` 强制重建容器并校验 `/up` 健康接口。
 
 ### Secrets（配置在 `main` Environment 或 Repository Secrets）
 

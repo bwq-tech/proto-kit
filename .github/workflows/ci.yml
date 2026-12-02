@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Lint, Build & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ vars.PHP_VERSION || '8.4' }}
+          extensions: pdo_sqlite, mbstring, xml, bcmath, curl, dom
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/composer-cache
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Validate composer.json & install PHP dependencies
+        env:
+          COMPOSER_CACHE_DIR: ${{ runner.temp }}/composer-cache
+        run: |
+          composer validate --strict
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Check PHP code style (Laravel Pint)
+        run: ./vendor/bin/pint --test
+
+      - name: Build frontend assets (Node 26 + Vite)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Run PHPUnit tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          php artisan test

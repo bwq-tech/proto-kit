@@ -1,6 +1,6 @@
 services:
   app:
-    image: ${APP_IMAGE:-ghcr.io/bwq-tech/proto-kit:latest}
+    image: ghcr.io/bwq-tech/proto-kit:latest
     container_name: protokit-app
     restart: unless-stopped
     ports:
