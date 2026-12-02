@@ -154,6 +154,10 @@ Alpine.data('converterApp', (config) => ({
             const match = window.location.pathname.match(/^\/r\/([a-f0-9]{16,32})$/);
             if (match) {
                 this.selectHistoryItem(match[1], false);
+            } else if (window.location.pathname === '/') {
+                this.activeRecord = null;
+                this.qrDataUrl = '';
+                this.detailTab = 'none';
             }
         });
     },

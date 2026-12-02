@@ -2,9 +2,9 @@ services:
   app:
     build:
       context: .
-      dockerfile: Dockerfile
       args:
         PHP_VERSION: ${PHP_VERSION:-8.4}
+        NODE_VERSION: ${NODE_VERSION:-26}
         ALPINE_MIRROR: ${ALPINE_MIRROR:-}
     image: protokit:php${PHP_VERSION:-8.4}
     container_name: protokit-app
@@ -18,8 +18,7 @@ services:
     volumes:
       - app_storage:/var/www/html/storage/logs
 
-  # 可选：如果本地测试需要一键拉起 MySQL，请使用：
-  # docker compose --profile with-mysql up -d --build
+  # 可选：本地无 MySQL 时可用 `docker compose --profile with-mysql up -d --build`
   mysql:
     image: mysql:8.4
     profiles: ["with-mysql"]

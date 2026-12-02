@@ -33,13 +33,9 @@ class SubscriptionController extends Controller
             ]);
         }
 
-        // Update hit stats safely without changing updated_at semantics excessively
-        ProxyConversion::query()
-            ->whereKey($record->getKey())
-            ->update([
-                'hit_count' => $record->hit_count + 1,
-                'last_accessed_at' => now(),
-            ]);
+        // Atomically increment hit counter without mutating updated_at
+        $record->timestamps = false;
+        $record->increment('hit_count', 1, ['last_accessed_at' => now()]);
 
         $subUrl = route('subscription.show', [
             'token' => $record->token,

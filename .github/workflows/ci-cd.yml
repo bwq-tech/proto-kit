@@ -1,0 +1,299 @@
+name: CI / Build / CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      php_version:
+        description: 'Docker 镜像 PHP 版本（8.4 或 8.5）'
+        required: false
+        default: '8.4'
+        type: choice
+        options:
+          - '8.4'
+          - '8.5'
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. CI: 代码风格检查 + Node 26 前端构建校验 + PHPUnit 自动化测试
+  # ---------------------------------------------------------------------------
+  ci:
+    name: CI (Lint, Build & Test)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ inputs.php_version || vars.PHP_VERSION || '8.4' }}
+          extensions: pdo_sqlite, mbstring, xml, bcmath, curl, dom
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/composer-cache
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Validate composer.json & install PHP dependencies
+        env:
+          COMPOSER_CACHE_DIR: ${{ runner.temp }}/composer-cache
+        run: |
+          composer validate --strict
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Check PHP code style (Laravel Pint)
+        run: ./vendor/bin/pint --test
+
+      - name: Build frontend assets (Node 26 + Vite)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Run PHPUnit tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          php artisan test
+
+  # ---------------------------------------------------------------------------
+  # 2. BUILD: 构建容器镜像并推送至 GitHub Container Registry (ghcr.io)
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build & Push Image (GHCR)
+    needs: ci
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+      image_latest: ${{ steps.meta.outputs.image_latest }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image metadata
+        id: meta
+        env:
+          INPUT_PHP_VERSION: ${{ inputs.php_version }}
+          VAR_PHP_VERSION: ${{ vars.PHP_VERSION }}
+        run: |
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          PHP_VER="${INPUT_PHP_VERSION:-${VAR_PHP_VERSION:-8.4}}"
+          IMAGE_BASE="ghcr.io/${REPO_LOWER}"
+
+          echo "image_base=${IMAGE_BASE}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${IMAGE_BASE}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_latest=${IMAGE_BASE}:latest" >> "$GITHUB_OUTPUT"
+          echo "php_version=${PHP_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_ref }}
+            ${{ steps.meta.outputs.image_latest }}
+            ${{ steps.meta.outputs.image_base }}:php${{ steps.meta.outputs.php_version }}
+          build-args: |
+            PHP_VERSION=${{ steps.meta.outputs.php_version }}
+            NODE_VERSION=26
+            ALPINE_MIRROR=
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ---------------------------------------------------------------------------
+  # 3. CD: SSH 到远程服务器，拉取 GHCR 镜像并滚动重启服务
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy to Production (main)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: main
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout production compose file
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docker-compose.prod.yml
+
+      - name: Deploy via SSH & GHCR
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USERNAME: ${{ secrets.DEPLOY_USERNAME }}
+          DEPLOY_SSH_PRI_KEY: ${{ secrets.DEPLOY_SSH_PRI_KEY }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/data/httpd/proto-kit' }}
+          IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # 校验必填 Secrets
+          for var_name in DEPLOY_HOST DEPLOY_USERNAME DEPLOY_SSH_PRI_KEY ENV_FILE; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::Missing required secret: ${var_name} (check main environment / repository secrets)"
+              exit 1
+            fi
+          done
+
+          # 兼容 DEPLOY_HOST 写成 host:port 的格式
+          TARGET_HOST="${DEPLOY_HOST}"
+          TARGET_PORT="${DEPLOY_PORT}"
+          if [[ "${TARGET_HOST}" == *:* ]]; then
+            TARGET_PORT="${TARGET_HOST##*:}"
+            TARGET_HOST="${TARGET_HOST%:*}"
+          fi
+
+          # 清理 Runner 本地临时敏感文件
+          cleanup() {
+            rm -rf "${RUNNER_TEMP}/deploy-ssh" "${RUNNER_TEMP}/.env.deploy" "${RUNNER_TEMP}/.ghcr_token"
+          }
+          trap cleanup EXIT
+
+          # 准备 SSH 私钥与 known_hosts
+          mkdir -p "${RUNNER_TEMP}/deploy-ssh"
+          chmod 700 "${RUNNER_TEMP}/deploy-ssh"
+          KEY_PATH="${RUNNER_TEMP}/deploy-ssh/id_deploy"
+          KNOWN_HOSTS="${RUNNER_TEMP}/deploy-ssh/known_hosts"
+
+          printf '%s\n' "${DEPLOY_SSH_PRI_KEY}" > "${KEY_PATH}"
+          chmod 600 "${KEY_PATH}"
+          ssh-keyscan -p "${TARGET_PORT}" -H "${TARGET_HOST}" >> "${KNOWN_HOSTS}" 2>/dev/null || true
+
+          SSH_OPTS=(
+            -i "${KEY_PATH}"
+            -p "${TARGET_PORT}"
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+            -o StrictHostKeyChecking=accept-new
+            -o UserKnownHostsFile="${KNOWN_HOSTS}"
+          )
+          SCP_OPTS=(
+            -i "${KEY_PATH}"
+            -P "${TARGET_PORT}"
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+            -o StrictHostKeyChecking=accept-new
+            -o UserKnownHostsFile="${KNOWN_HOSTS}"
+          )
+
+          # -----------------------------------------------------------------
+          # 生成 .env（后续切换 Infisical 时，只需将此处替换为 infisical export）
+          # -----------------------------------------------------------------
+          umask 077
+          printf '%s\n' "${ENV_FILE}" > "${RUNNER_TEMP}/.env.deploy"
+          printf '%s' "${GHCR_TOKEN}" > "${RUNNER_TEMP}/.ghcr_token"
+
+          # 上传编排文件、.env 与一次性 GHCR Token
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USERNAME}@${TARGET_HOST}" "mkdir -p '${DEPLOY_PATH}'"
+          scp "${SCP_OPTS[@]}" docker-compose.prod.yml "${DEPLOY_USERNAME}@${TARGET_HOST}:${DEPLOY_PATH}/docker-compose.prod.yml"
+          scp "${SCP_OPTS[@]}" "${RUNNER_TEMP}/.env.deploy" "${DEPLOY_USERNAME}@${TARGET_HOST}:${DEPLOY_PATH}/.env.tmp"
+          scp "${SCP_OPTS[@]}" "${RUNNER_TEMP}/.ghcr_token" "${DEPLOY_USERNAME}@${TARGET_HOST}:${DEPLOY_PATH}/.ghcr_token.tmp"
+
+          # 远程登录 GHCR -> 拉取新镜像 -> 启动容器 -> 健康检查 -> 清理退出
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USERNAME}@${TARGET_HOST}" \
+            bash -s -- "${DEPLOY_PATH}" "${IMAGE_REF}" "${GHCR_USER}" <<'REMOTE_EOF'
+          set -euo pipefail
+
+          DEPLOY_PATH="$1"
+          IMAGE_REF="$2"
+          GHCR_USER="$3"
+
+          cd "${DEPLOY_PATH}"
+
+          cleanup_remote() {
+            rm -f "${DEPLOY_PATH}/.ghcr_token.tmp" "${DEPLOY_PATH}/.env.tmp"
+            docker logout ghcr.io >/dev/null 2>&1 || true
+          }
+          trap cleanup_remote EXIT
+
+          chmod 600 .env.tmp .ghcr_token.tmp
+          mv -f .env.tmp .env
+
+          if docker compose version >/dev/null 2>&1; then
+            DC="docker compose"
+          else
+            DC="docker-compose"
+          fi
+
+          docker login ghcr.io -u "${GHCR_USER}" --password-stdin < .ghcr_token.tmp
+          rm -f .ghcr_token.tmp
+
+          echo "[CD] Pulling ${IMAGE_REF}..."
+          APP_IMAGE="${IMAGE_REF}" ${DC} -f docker-compose.prod.yml pull
+
+          echo "[CD] Starting ${IMAGE_REF}..."
+          APP_IMAGE="${IMAGE_REF}" ${DC} -f docker-compose.prod.yml up -d --remove-orphans
+
+          # 读取 .env 中的 APP_PORT（默认 8080）执行健康检查
+          APP_PORT="$(awk -F= '/^APP_PORT=/{print $2}' .env | tail -n 1 | tr -d '"\047\r ')"
+          APP_PORT="${APP_PORT:-8080}"
+
+          echo "[CD] Waiting for health check on http://127.0.0.1:${APP_PORT}/up..."
+          healthy=false
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:${APP_PORT}/up" >/dev/null 2>&1; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "${healthy}" != "true" ]; then
+            echo "[CD] Health check failed! Recent container logs:"
+            docker logs --tail 50 protokit-app || true
+            exit 1
+          fi
+
+          echo "[CD] Health check passed! Pruning dangling images..."
+          docker image prune -f >/dev/null 2>&1 || true
+          docker ps --filter "name=protokit-app" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
+          REMOTE_EOF

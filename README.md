@@ -81,3 +81,28 @@ docker exec protokit-app php artisan migrate --force
 # 手动触发过期记录软删除
 docker exec protokit-app php artisan conversions:prune-expired
 ```
+
+## GitHub Actions 自动 CI / Build (GHCR) / CD
+
+仓库已内置工作流 `.github/workflows/ci-cd.yml`（使用官方 `ubuntu-latest` Runner）：
+
+1. **CI**：`push` / `pull_request` 到 `main` 时自动执行 `composer validate --strict`、`./vendor/bin/pint --test`、Node 26 `npm ci && npm run build` 与 `php artisan test`。
+2. **Build**：CI 通过后自动构建生产镜像并推送到 **GitHub Container Registry**（`ghcr.io/bwq-tech/proto-kit:latest` 与 `sha-<shortsha>`），支持手动 `workflow_dispatch` 时自由选择 PHP `8.4` / `8.5`。
+3. **CD**：绑定 `main` Environment，通过 SSH 上传 `docker-compose.prod.yml` 与 `.env`，从 `ghcr.io` 拉取本次构建的精确镜像启动并校验 `/up` 健康检查。
+
+### Secrets（配置在 `main` Environment 或 Repository Secrets）
+
+| 名称 | 说明 |
+| :--- | :--- |
+| `ENV_FILE` | 生产环境完整 `.env` 内容（后续可无缝替换为 Infisical 导出） |
+| `DEPLOY_HOST` | 远程服务器 IP 或域名（支持 `host:port` 格式） |
+| `DEPLOY_USERNAME` | SSH 登录用户名 |
+| `DEPLOY_SSH_PRI_KEY` | SSH 私钥内容 |
+
+### 可选 Variables（Repository / Environment Variables）
+
+| 名称 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `DEPLOY_PATH` | `/data/httpd/proto-kit` | 远程服务器部署目录 |
+| `DEPLOY_PORT` | `22` | SSH 端口 |
+| `PHP_VERSION` | `8.4` | 默认构建镜像的 PHP 版本（`8.4` 或 `8.5`） |

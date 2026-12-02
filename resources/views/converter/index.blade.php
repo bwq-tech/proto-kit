@@ -114,7 +114,7 @@
         </section>
 
         {{-- IDE-Style Input Console --}}
-        <section class="pk-surface rounded-2xl overflow-hidden">
+        <section class="pk-surface rounded-2xl overflow-hidden focus-within:border-sky-500/40 transition-colors">
             <form action="{{ route('converter.store') }}" method="POST" @submit.prevent="submitConversion()">
                 @csrf
                 <input type="hidden" name="client_uuid" :value="clientUuid">
@@ -174,6 +174,8 @@
                         x-model="rawInput"
                         rows="8"
                         spellcheck="false"
+                        @keydown.meta.enter.prevent="submitConversion()"
+                        @keydown.ctrl.enter.prevent="submitConversion()"
                         placeholder="每行粘贴一条 SOCKS5 / HTTP 代理，支持常见格式：
 198.51.100.11:1080:username:password#备注名
 socks5://username:password@198.51.100.11:1080#备注名
@@ -200,6 +202,7 @@ username:password@198.51.100.11:1080
                         <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">socks5://</span>
                         <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">user:pass@ip:port</span>
                         <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">[ipv6]:port</span>
+                        <span class="hidden md:inline-block px-2 py-0.5 rounded text-zinc-400 dark:text-zinc-500">Ctrl/⌘ + Enter 快速生成</span>
                     </div>
 
                     <button

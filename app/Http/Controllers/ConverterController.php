@@ -75,7 +75,7 @@ class ConverterController extends Controller
             $message = '未能解析出任何有效节点，请检查格式（例如 ip:port:user:pass 或 socks5://user:pass@ip:port）。';
 
             if ($request->expectsJson()) {
-                return response()->json([
+                return $this->jsonResponse([
                     'message' => $message,
                     'invalid_lines' => $parsed['invalid'],
                 ], 422);
@@ -118,7 +118,7 @@ class ConverterController extends Controller
         );
 
         if ($request->expectsJson()) {
-            return response()->json([
+            return $this->jsonResponse([
                 'message' => "成功解析 {$proxyCount} 个节点，链接与二维码已生成（最长保留 {$retentionDays} 天）。",
                 'record' => $this->formatRecordDetail($record),
                 'history' => $this->fetchHistoryList($clientUuid),
@@ -134,12 +134,12 @@ class ConverterController extends Controller
     {
         $clientUuid = $this->resolveClientUuid($request);
         if ($clientUuid === null) {
-            return response()->json(['history' => []]);
+            return $this->jsonResponse(['history' => []]);
         }
 
         ProxyConversion::pruneExpired($clientUuid);
 
-        return response()->json([
+        return $this->jsonResponse([
             'history' => $this->fetchHistoryList($clientUuid),
         ]);
     }
@@ -148,18 +148,18 @@ class ConverterController extends Controller
     {
         $clientUuid = $this->resolveClientUuid($request);
         if ($clientUuid === null) {
-            return response()->json(['message' => '缺少用户标识 UUID。'], 400);
+            return $this->jsonResponse(['message' => '缺少用户标识 UUID。'], 400);
         }
 
         $record = ProxyConversion::findActiveByToken($token);
 
         if ($record === null || $record->client_uuid !== $clientUuid) {
-            return response()->json([
+            return $this->jsonResponse([
                 'message' => '记录不存在或已超过 7 天保留期自动失效。',
             ], 404);
         }
 
-        return response()->json([
+        return $this->jsonResponse([
             'record' => $this->formatRecordDetail($record),
         ]);
     }
@@ -168,7 +168,7 @@ class ConverterController extends Controller
     {
         $clientUuid = $this->resolveClientUuid($request);
         if ($clientUuid === null) {
-            return response()->json(['message' => '缺少用户标识 UUID。'], 400);
+            return $this->jsonResponse(['message' => '缺少用户标识 UUID。'], 400);
         }
 
         $record = ProxyConversion::query()
@@ -177,15 +177,23 @@ class ConverterController extends Controller
             ->first();
 
         if ($record === null) {
-            return response()->json(['message' => '记录不存在或已删除。'], 404);
+            return $this->jsonResponse(['message' => '记录不存在或已删除。'], 404);
         }
 
         $record->delete();
 
-        return response()->json([
+        return $this->jsonResponse([
             'message' => '已删除该记录，相关订阅链接已立即失效。',
             'history' => $this->fetchHistoryList($clientUuid),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function jsonResponse(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function resolveClientUuid(Request $request): ?string

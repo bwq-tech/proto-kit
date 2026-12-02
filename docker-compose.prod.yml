@@ -1,0 +1,16 @@
+services:
+  app:
+    image: ${APP_IMAGE:-ghcr.io/bwq-tech/proto-kit:latest}
+    container_name: protokit-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - app_storage:/var/www/html/storage/logs
+
+volumes:
+  app_storage:
