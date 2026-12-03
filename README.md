@@ -5,8 +5,8 @@
 ## 核心功能
 
 - **浏览器专属 UUID 持久化**：首次访问自动生成 UUID 并长期保存在 `localStorage` 与 Cookie 中，下次打开自动识别身份，支持跨设备手动同步 UUID。
-- **多格式智能解析**：支持批量输入 `ip:port:user:pass`、`socks5://user:pass@ip:port#备注`、`user:pass@ip:port`、`ip:port`、`[ipv6]:port`、`socks://base64(...)` 以及 `http://` 代理。
-- **多客户端订阅与二维码切换**：一次提交即可在 **Clash / Mihomo、Shadowrocket（小火箭）、V2Ray / v2rayNG、Sing-box、Surge、Quantumult X、通用明文 URI** 之间自由切换，支持：
+- **全协议智能解析**：支持批量输入或混排 `ss://`（含 SIP002 / SS-2022 / SIP003 插件）、`ssr://`、`vless://`（含 TLS / Reality / WS / gRPC / H2）、`vmess://`、`trojan://`、`hysteria2://` / `hy2://`、`tuic://`、`socks5://`、`http://` / `https://`、`ip:port:user:pass`、`[ipv6]:port`，以及**整段 Base64 订阅内容自动解码**。
+- **多客户端订阅与完整分流规则**：一次提交即可在 **Clash / Mihomo（行内 YAML + `节点选择 / 绕过选择 / 漏网之鱼` 三分组 + 6700+ 条内置分流规则）、Shadowrocket（小火箭）、V2Ray / v2rayNG、Sing-box、Surge、Quantumult X、通用明文 URI** 之间自由切换，并自动过滤各客户端不支持的协议且在页面提示，支持：
   - HTTP 订阅直链与一键复制
   - HTTP 直接下载配置文件
   - 客户端一键导入二维码 / 通用 HTTP 订阅二维码切换与 PNG 保存

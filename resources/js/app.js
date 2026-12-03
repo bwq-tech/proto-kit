@@ -253,12 +253,14 @@ Alpine.data('converterApp', (config) => ({
     },
 
     fillSample() {
-        this.title = '美日住宅 SOCKS5 节点组';
+        this.title = '多协议混合示例节点组';
         this.rawInput = [
-            '198.51.100.11:1080:demo_user:demo_pass#US-洛杉矶01',
-            'socks5://alice:s3cr3t@203.0.113.22:10808#JP-东京02',
-            'bob:pass123@192.0.2.33:2080#SG-新加坡03',
-            '198.51.100.44:1080#HK-香港免密04',
+            'ss://YWVzLTI1Ni1nY206ZGVtb19wYXNzMTIz@198.51.100.11:8388#HK-Shadowsocks',
+            'vless://98ab7bf6-6645-4dc2-84e0-05c287f5ba19@198.51.100.22:443?encryption=none&security=tls&sni=demo.pages.dev&fp=chrome&type=ws&host=demo.pages.dev&path=%2F#US-VLESS-WS',
+            'vless://98ab7bf6-6645-4dc2-84e0-05c287f5ba19@203.0.113.33:443?encryption=none&security=reality&sni=www.microsoft.com&fp=chrome&pbk=4x1Q6mK8nL9pR2vW5yZ8bC3dF6hJ9kM2nP5qS8tV1wY&sid=6ba85179e30d4fc2&type=tcp&flow=xtls-rprx-vision#JP-VLESS-Reality',
+            'hy2://demo:hy2pass123@203.0.113.44:8443?sni=bing.com&insecure=1&fastopen=1#KR-Hysteria2',
+            'trojan://tr_secret_pw@192.0.2.55:443?security=tls&sni=cdn.example.com&type=tcp#SG-Trojan',
+            'socks5://alice:s3cr3t@192.0.2.66:1080#US-住宅SOCKS5',
         ].join('\n');
         this.errorMessage = '';
         this.invalidLines = [];
@@ -288,7 +290,7 @@ Alpine.data('converterApp', (config) => ({
 
     async submitConversion() {
         if (!this.rawInput.trim()) {
-            this.errorMessage = '请先粘贴至少一条 SOCKS5 或 HTTP 代理节点。';
+            this.errorMessage = '请先粘贴至少一条代理节点（SS / VLESS / VMess / Trojan / Hysteria2 / TUIC / SOCKS5 / HTTP 或 Base64 订阅）。';
             return;
         }
 
@@ -478,7 +480,7 @@ Alpine.data('converterApp', (config) => ({
 
     async openNodeQr(node) {
         this.nodeQrTarget = node;
-        this.nodeQrStyle = 'shadowrocket';
+        this.nodeQrStyle = node?.has_distinct_shadowrocket ? 'shadowrocket' : 'standard';
         this.nodeQrModalOpen = true;
         await this.updateNodeQr();
     },
@@ -497,16 +499,69 @@ Alpine.data('converterApp', (config) => ({
         this.nodeQrDataUrl = await renderQrDataUrl(uri);
     },
 
+    async copyClientConfig(key = 'preview_copy') {
+        const client = this.currentClientData;
+        if (!client) return;
+
+        const label = `${client.short} 完整配置`;
+
+        if (!client.preview_truncated) {
+            await this.copyText(client.preview, label, key);
+            return;
+        }
+
+        if (client._fullConfig) {
+            await this.copyText(client._fullConfig, label, key);
+            return;
+        }
+
+        const fullUrl = `${client.sub_url}${client.sub_url.includes('?') ? '&' : '?'}copy=1`;
+
+        try {
+            if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write && window.isSecureContext) {
+                const textPromise = fetch(fullUrl)
+                    .then((res) => {
+                        if (!res.ok) throw new Error('fetch failed');
+                        return res.text();
+                    })
+                    .then((text) => {
+                        client._fullConfig = text;
+                        return new Blob([text], { type: 'text/plain' });
+                    });
+
+                await navigator.clipboard.write([new ClipboardItem({ 'text/plain': textPromise })]);
+                this.markCopied(key, label);
+                return;
+            }
+        } catch {
+            // Fall back to direct fetch + copyToClipboard below
+        }
+
+        try {
+            const res = await fetch(fullUrl);
+            if (!res.ok) throw new Error('fetch failed');
+            const fullText = await res.text();
+            client._fullConfig = fullText;
+            await this.copyText(fullText, label, key);
+        } catch {
+            await this.copyText(client.preview, `${client.short} 预览配置`, key);
+        }
+    },
+
+    markCopied(key, label) {
+        if (key) {
+            this.copiedKey = key;
+            setTimeout(() => {
+                if (this.copiedKey === key) this.copiedKey = '';
+            }, 1800);
+        }
+        this.notify(`已复制${label}`, 'success');
+    },
+
     async copyText(text, label = '内容', key = '') {
         const ok = await copyToClipboard(text);
         if (ok) {
-            if (key) {
-                this.copiedKey = key;
-                setTimeout(() => {
-                    if (this.copiedKey === key) this.copiedKey = '';
-                }, 1800);
-            }
-            this.notify(`已复制${label}`, 'success');
+            this.markCopied(key, label);
         } else {
             this.notify('复制失败，请手动选中复制', 'error');
         }

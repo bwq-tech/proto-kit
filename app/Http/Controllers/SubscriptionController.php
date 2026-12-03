@@ -33,9 +33,11 @@ class SubscriptionController extends Controller
             ]);
         }
 
-        // Atomically increment hit counter without mutating updated_at
-        $record->timestamps = false;
-        $record->increment('hit_count', 1, ['last_accessed_at' => now()]);
+        // Atomically increment hit counter without mutating updated_at (skip for in-app copy requests)
+        if (! $request->boolean('copy')) {
+            $record->timestamps = false;
+            $record->increment('hit_count', 1, ['last_accessed_at' => now()]);
+        }
 
         $subUrl = route('subscription.show', [
             'token' => $record->token,

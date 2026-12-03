@@ -62,7 +62,7 @@ class ConverterController extends Controller
         ], [
             'client_uuid.required' => '缺少浏览器用户标识 UUID，请刷新页面重试。',
             'client_uuid.uuid' => '用户标识 UUID 格式无效。',
-            'raw_input.required' => '请先输入至少一条 SOCKS5 或代理节点信息。',
+            'raw_input.required' => '请先输入至少一条代理节点（支持 SS / SSR / VLESS / VMess / Trojan / Hysteria2 / TUIC / SOCKS5 / HTTP 或 Base64 订阅）。',
             'raw_input.max' => '输入内容超出单次最大长度限制。',
         ]);
 
@@ -72,7 +72,7 @@ class ConverterController extends Controller
         $parsed = $this->parser->parse($validated['raw_input']);
 
         if (count($parsed['proxies']) === 0) {
-            $message = '未能解析出任何有效节点，请检查格式（例如 ip:port:user:pass 或 socks5://user:pass@ip:port）。';
+            $message = '未能解析出任何有效节点，请检查格式（支持 ss://、vless://、vmess://、trojan://、hy2://、socks5://、ip:port:user:pass 或 Base64 订阅）。';
 
             if ($request->expectsJson()) {
                 return $this->jsonResponse([
@@ -87,7 +87,7 @@ class ConverterController extends Controller
         $proxyCount = count($parsed['proxies']);
         $title = trim((string) ($validated['title'] ?? ''));
         if ($title === '') {
-            $title = sprintf('SOCKS5 转换 · %d 个节点 (%s)', $proxyCount, now()->format('m-d H:i'));
+            $title = $this->buildDefaultTitle($parsed['proxies']);
         }
 
         $token = $this->generateUniqueToken();
@@ -213,6 +213,31 @@ class ConverterController extends Controller
         return null;
     }
 
+    /**
+     * @param  array<int, array<string, mixed>>  $proxies
+     */
+    private function buildDefaultTitle(array $proxies): string
+    {
+        $types = [];
+        foreach ($proxies as $proxy) {
+            $type = strtolower((string) ($proxy['type'] ?? 'socks5'));
+            $label = match ($type) {
+                'hysteria2' => 'HY2',
+                default => strtoupper($type),
+            };
+            $types[$label] = true;
+        }
+
+        $labels = array_keys($types);
+        $prefix = match (true) {
+            count($labels) === 1 => $labels[0].' 转换',
+            count($labels) <= 3 => implode('/', $labels).' 混合转换',
+            default => '多协议转换',
+        };
+
+        return sprintf('%s · %d 个节点 (%s)', $prefix, count($proxies), now()->format('m-d H:i'));
+    }
+
     private function generateUniqueToken(): string
     {
         do {
@@ -264,8 +289,10 @@ class ConverterController extends Controller
 
             return [
                 ...$proxy,
+                'summary' => $this->generator->summarizeProxy($proxy),
                 'uri_standard' => $uris['standard'],
                 'uri_shadowrocket' => $uris['shadowrocket'],
+                'has_distinct_shadowrocket' => $uris['has_distinct_shadowrocket'],
             ];
         }, $record->parsed_proxies ?? []);
 

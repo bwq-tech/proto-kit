@@ -95,7 +95,7 @@
             <div class="space-y-2">
                 <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-zinc-200 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.03] text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
                     <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-                    <span>SOCKS5 / HTTP → CLASH · SHADOWROCKET · V2RAY · SING-BOX</span>
+                    <span>SS · SSR · VLESS · VMESS · TROJAN · HY2 · TUIC · SOCKS5</span>
                 </div>
                 <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
                     极简代理协议转换
@@ -176,11 +176,11 @@
                         spellcheck="false"
                         @keydown.meta.enter.prevent="submitConversion()"
                         @keydown.ctrl.enter.prevent="submitConversion()"
-                        placeholder="每行粘贴一条 SOCKS5 / HTTP 代理，支持常见格式：
-198.51.100.11:1080:username:password#备注名
-socks5://username:password@198.51.100.11:1080#备注名
-username:password@198.51.100.11:1080
-198.51.100.11:1080
+                        placeholder="每行粘贴一条代理节点，支持多协议混排或直接粘贴 Base64 订阅内容：
+ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@198.51.100.10:8388#HK-SS01
+vless://uuid@example.com:443?security=reality&sni=www.microsoft.com&fp=chrome&pbk=...&type=tcp&flow=xtls-rprx-vision#US-Reality
+hy2://password@203.0.113.20:8443?sni=bing.com&insecure=1#JP-HY2
+vmess://... / trojan://... / tuic://... / socks5://user:pass@ip:port / ip:port:user:pass
 
 提示：所有提交记录与订阅链接最长保留 {{ $retentionDays }} 天，超过 {{ $retentionDays }} 天将自动软删除，历史不可见且无法继续请求。"
                         class="w-full px-4 sm:px-5 py-4 bg-transparent font-mono text-[13px] leading-6 text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none resize-y min-h-[190px] pk-scroll"
@@ -198,10 +198,14 @@ username:password@198.51.100.11:1080
                 {{-- Console Footer Action Bar --}}
                 <div class="px-4 sm:px-5 py-3 border-t border-zinc-200/80 dark:border-white/[0.07] bg-zinc-50/70 dark:bg-white/[0.015] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-500">
-                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">ip:port:user:pass</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">ss://</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">vless://</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">vmess://</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">trojan://</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">hy2://</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">tuic://</span>
                         <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">socks5://</span>
-                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">user:pass@ip:port</span>
-                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">[ipv6]:port</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.04]">Base64 订阅</span>
                         <span class="hidden md:inline-block px-2 py-0.5 rounded text-zinc-400 dark:text-zinc-500">Ctrl/⌘ + Enter 快速生成</span>
                     </div>
 
@@ -321,11 +325,29 @@ username:password@198.51.100.11:1080
                         {{-- Left Bento: Endpoint & Controls --}}
                         <div class="lg:col-span-7 space-y-5">
                             <div class="space-y-1">
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <h3 class="text-base font-semibold text-zinc-950 dark:text-white" x-text="currentClientData?.label"></h3>
                                     <span class="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-300 font-mono text-[11px]" x-text="currentClientData?.badge"></span>
+                                    <span
+                                        x-show="currentClientData?.rules_count"
+                                        x-cloak
+                                        class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-mono text-[11px]"
+                                        x-text="(currentClientData?.rules_count || 0) + ' RULES'"
+                                    ></span>
                                 </div>
                                 <p class="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400" x-text="currentClientData?.description"></p>
+                            </div>
+
+                            {{-- Client Protocol Compatibility Notice --}}
+                            <div
+                                x-show="currentClientData?.compatibility_warning"
+                                x-cloak
+                                class="px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2"
+                            >
+                                <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                                </svg>
+                                <span x-text="currentClientData?.compatibility_warning"></span>
                             </div>
 
                             {{-- API-Style Subscription Endpoint Box --}}
@@ -379,7 +401,7 @@ username:password@198.51.100.11:1080
 
                                 <button
                                     type="button"
-                                    @click="copyText(currentClientData?.preview, currentClientData?.short + ' 配置全文', 'preview_copy')"
+                                    @click="copyClientConfig('preview_copy')"
                                     class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                                 >
                                     <span x-text="copiedKey === 'preview_copy' ? '✓ 已复制内容' : '复制配置文本'"></span>
@@ -389,13 +411,13 @@ username:password@198.51.100.11:1080
                             {{-- Minimalist Client Guide --}}
                             <div class="rounded-xl border border-zinc-200/80 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-white/[0.02] px-4 py-3 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                                 <span class="font-mono text-[10px] uppercase tracking-wider text-sky-600 dark:text-sky-400 mr-1.5">TIP</span>
-                                <span x-show="activeClient === 'clash'">Clash Verge Rev / ClashX 直接粘贴上方 HTTP 链接；手机端 Clash Meta / Stash / FlClash 扫描右侧「一键导入码」即可拉取。</span>
+                                <span x-show="activeClient === 'clash'">Clash Verge Rev / Mihomo / FlClash / Stash 直接粘贴上方 HTTP 链接或扫右侧码，内置「节点选择 / 绕过选择 / 漏网之鱼」三分组及完整分流规则。</span>
                                 <span x-show="activeClient === 'shadowrocket'">打开 iOS Shadowrocket 点左上角扫一扫，扫右侧「一键导入码」添加整批订阅；或点下方「节点明细」扫描单节点码。</span>
                                 <span x-show="activeClient === 'v2ray'">v2rayNG / v2rayN / NekoBox 添加订阅分组并粘贴上方链接即可更新，Android 端亦可直接扫码导入。</span>
                                 <span x-show="activeClient === 'singbox'">Sing-box (SFI / SFA / SFM) 或 Karing 扫描右侧「一键导入码」或粘贴链接导入完整 JSON。</span>
-                                <span x-show="activeClient === 'surge'">Surge 选择「从 URL 下载配置」粘贴上方链接，内置 MANAGED-CONFIG 托管更新头。</span>
+                                <span x-show="activeClient === 'surge'">Surge 选择「从 URL 下载配置」粘贴上方链接，内置 MANAGED-CONFIG 托管更新头（不支持的 VLESS / SSR 节点已自动跳过）。</span>
                                 <span x-show="activeClient === 'quanx'">Quantumult X 在节点资源中添加上方远程链接，或直接点击/扫码「QuanX 添加资源」。</span>
-                                <span x-show="activeClient === 'uri'">未编码的标准 socks5:// 明文 URI 列表，适合剪贴板直接批量粘贴或脚本读取。</span>
+                                <span x-show="activeClient === 'uri'">未编码的标准多协议明文 URI 列表（ss://、vless://、vmess://、trojan://、hysteria2://、tuic://、socks5:// 等），适合剪贴板直接批量粘贴或脚本读取。</span>
                             </div>
                         </div>
 
@@ -499,7 +521,7 @@ username:password@198.51.100.11:1080
                             <button
                                 x-show="detailTab === 'preview'"
                                 type="button"
-                                @click="copyText(currentClientData?.preview, '源码全文', 'code_copy')"
+                                @click="copyClientConfig('code_copy')"
                                 class="text-xs text-zinc-500 hover:text-sky-500 transition-colors cursor-pointer"
                                 x-text="copiedKey === 'code_copy' ? '✓ 已复制全文' : '复制全文'"
                             ></button>
@@ -519,7 +541,7 @@ username:password@198.51.100.11:1080
                                         <th class="py-2.5 px-3 font-medium">节点名称</th>
                                         <th class="py-2.5 px-3 font-medium">协议</th>
                                         <th class="py-2.5 px-3 font-medium">服务器地址</th>
-                                        <th class="py-2.5 px-3 font-medium">认证</th>
+                                        <th class="py-2.5 px-3 font-medium">协议参数</th>
                                         <th class="py-2.5 px-3 font-medium text-right">单节点操作</th>
                                     </tr>
                                 </thead>
@@ -533,9 +555,9 @@ username:password@198.51.100.11:1080
                                             </td>
                                             <td class="py-2.5 px-3 font-mono text-zinc-600 dark:text-zinc-300" x-text="node.server + ':' + node.port"></td>
                                             <td class="py-2.5 px-3">
-                                                <span class="inline-flex items-center gap-1.5 text-[11px]" :class="node.username ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'">
-                                                    <span class="w-1.5 h-1.5 rounded-full" :class="node.username ? 'bg-emerald-400' : 'bg-zinc-400'"></span>
-                                                    <span x-text="node.username ? '账密认证' : '免密'"></span>
+                                                <span class="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-300">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                                    <span x-text="node.summary || (node.username ? '账密认证' : '免密')"></span>
                                                 </span>
                                             </td>
                                             <td class="py-2.5 px-3 text-right">
@@ -746,7 +768,7 @@ username:password@198.51.100.11:1080
                 <button type="button" @click="nodeQrModalOpen = false" class="w-7 h-7 rounded-lg inline-flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.06] cursor-pointer">✕</button>
             </div>
 
-            <div class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.05]">
+            <div x-show="nodeQrTarget?.has_distinct_shadowrocket" class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.05]">
                 <button
                     type="button"
                     @click="switchNodeQrStyle('shadowrocket')"
@@ -763,6 +785,10 @@ username:password@198.51.100.11:1080
                 >
                     标准 (socks5://)
                 </button>
+            </div>
+            <div x-show="!nodeQrTarget?.has_distinct_shadowrocket" class="flex items-center justify-center gap-1.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                <span class="px-2 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-300 uppercase" x-text="nodeQrTarget?.type || ''"></span>
+                <span>标准分享链接二维码（支持全端扫码导入）</span>
             </div>
 
             <div class="flex justify-center py-1">
